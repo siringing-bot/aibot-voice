@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>aibot voice</title></head>
+<body>
+<script>
+// Эта страница ДОЛЖНА открываться по https:// (secure context), иначе у браузера
+// GMod не будет доступа к микрофону. Распознавание — бесплатным Web Speech (ru-RU).
+// GMod внедряет объект gmodbridge (status/result) через DHTML:AddFunction.
+
+var rec = null, active = false;
+
+function status(s) { try { gmodbridge.status(String(s)); } catch (e) {} }
+function haveSpeech() { return ('webkitSpeechRecognition' in window) || ('SpeechRecognition' in window); }
+
+// диагностика при загрузке
+status("secure=" + (window.isSecureContext === true)
+     + " gUM=" + !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+     + " speech=" + haveSpeech());
+
+// запрашиваем доступ к микрофону (есть только в secure context)
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(function (s) { status("MIC=GRANTED"); s.getTracks().forEach(function (t) { t.stop(); }); })
+        .catch(function (e) { status("MIC=DENIED:" + ((e && e.name) ? e.name : e)); });
+} else {
+    status("MIC=no-getUserMedia");
+}
+
+// вызывается из GMod (RunJavascript) при зажатии клавиши
+function startRec() {
+    if (active) return;
+    if (!haveSpeech()) { status("no-speech-api"); return; }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    rec = new SR();
+    rec.lang = 'ru-RU';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = function (e) {
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+            var t = e.results[i][0].transcript;
+            if (t) { try { gmodbridge.result(t); } catch (x) {} }
+        }
+    };
+    rec.onerror = function (e) { status("err:" + ((e && e.error) ? e.error : '?')); };
+    rec.onend   = function () { active = false; };
+    try { rec.start(); active = true; status("listening"); }
+    catch (x) { status("start-fail:" + x); }
+}
+
+function stopRec() {
+    if (rec && active) { try { rec.stop(); } catch (e) {} }
+    active = false;
+}
+</script>
+</body>
+</html>
